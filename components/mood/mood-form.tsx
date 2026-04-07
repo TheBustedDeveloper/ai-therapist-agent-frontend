@@ -53,6 +53,17 @@ export function MoodForm({ onSuccess }: MoodFormProps) {
         token ? "exists" : "not found"
       );
 
+      if (!token || token === "null" || token === "undefined") {
+        localStorage.removeItem("token");
+        toast({
+          title: "Authentication required",
+          description: "Please sign in again before tracking mood.",
+          variant: "destructive",
+        });
+        router.push("/login");
+        return;
+      }
+
       const response = await fetch("/api/mood", {
         method: "POST",
         headers: {

@@ -1,17 +1,18 @@
 import { NextRequest, NextResponse } from "next/server";
+import { BACKEND_API_URL } from "@/lib/backend";
 
 export async function GET(req: NextRequest) {
-  const API_URL =
-    process.env.BACKEND_API_URL ||
-    "https://ai-therapist-agent-backend.onrender.com";
   const token = req.headers.get("Authorization");
 
-  if (!token) {
-    return NextResponse.json({ message: "No token provided" }, { status: 401 });
+  if (!token || token.toLowerCase() === "bearer null" || token.toLowerCase() === "bearer undefined") {
+    return NextResponse.json(
+      { message: "Authentication required" },
+      { status: 401 }
+    );
   }
 
   try {
-    const res = await fetch(`${API_URL}/auth/me`, {
+    const res = await fetch(`${BACKEND_API_URL}/auth/me`, {
       headers: {
         Authorization: token,
       },

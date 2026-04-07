@@ -35,11 +35,8 @@ import { cn } from "@/lib/utils";
 import { MoodForm } from "@/components/mood/mood-form";
 import { AnxietyGames } from "@/components/games/anxiety-games";
 
-import {
-  getUserActivities,
-  saveMoodData,
-  logActivity,
-} from "@/lib/static-dashboard-data";
+import { getActivities, logActivity } from "@/lib/api/activity";
+import { getMoodHistory } from "@/lib/api/mood";
 
 import {
   Dialog,
@@ -335,10 +332,10 @@ export default function Dashboard() {
     return days;
   };
 
-  // Modify the loadActivities function to use a default user ID
   const loadActivities = useCallback(async () => {
     try {
-      const userActivities = await getUserActivities("default-user");
+      const response = await getActivities();
+      const userActivities = response.data || [];
       setActivities(userActivities);
       setActivityHistory(transformActivitiesToDayActivity(userActivities));
     } catch (error) {
@@ -372,20 +369,26 @@ export default function Dashboard() {
       // Fetch therapy sessions using the chat API
       const sessions = await getAllChatSessions();
 
-      // Fetch today's activities
-      const activitiesResponse = await fetch("/api/activities/today");
-      if (!activitiesResponse.ok) throw new Error("Failed to fetch activities");
-      const activities = await activitiesResponse.json();
+      // Fetch today's activities from the backend
+      const activitiesResponse = await getActivities({ today: true });
+      const activities = activitiesResponse.data || [];
 
-      // Calculate mood score from activities
-      const moodEntries = activities.filter(
-        (a: Activity) => a.type === "mood" && a.moodScore !== null
-      );
+      // Fetch today's mood history from the backend
+      const today = new Date();
+      const startDate = new Date(today.setHours(0, 0, 0, 0)).toISOString();
+      const endDate = new Date(today.getTime() + 24 * 60 * 60 * 1000).toISOString();
+      const moodResponse = await getMoodHistory({
+        startDate,
+        endDate,
+        limit: 10,
+      });
+      const moodEntries = moodResponse.data || [];
+
       const averageMood =
         moodEntries.length > 0
           ? Math.round(
               moodEntries.reduce(
-                (acc: number, curr: Activity) => acc + (curr.moodScore || 0),
+                (acc: number, curr: any) => acc + (curr.score || 0),
                 0
               ) / moodEntries.length
             )
@@ -456,22 +459,6 @@ export default function Dashboard() {
     router.push("/therapy/new");
   };
 
-  const handleMoodSubmit = async (data: { moodScore: number }) => {
-    setIsSavingMood(true);
-    try {
-      await saveMoodData({
-        userId: "default-user",
-        mood: data.moodScore,
-        note: "",
-      });
-      setShowMoodModal(false);
-    } catch (error) {
-      console.error("Error saving mood:", error);
-    } finally {
-      setIsSavingMood(false);
-    }
-  };
-
   const handleAICheckIn = () => {
     setShowActivityLogger(true);
   };
@@ -481,7 +468,6 @@ export default function Dashboard() {
     async (gameName: string, description: string) => {
       try {
         await logActivity({
-          userId: "default-user",
           type: "game",
           name: gameName,
           description: description,
@@ -490,11 +476,12 @@ export default function Dashboard() {
 
         // Refresh activities after logging
         loadActivities();
+        fetchDailyStats();
       } catch (error) {
         console.error("Error logging game activity:", error);
       }
     },
-    [loadActivities]
+    [fetchDailyStats, loadActivities]
   );
 
   // Simple loading state
@@ -746,7 +733,13 @@ export default function Dashboard() {
               Move the slider to track your current mood
             </DialogDescription>
           </DialogHeader>
-          <MoodForm onSuccess={() => setShowMoodModal(false)} />
+          <MoodForm
+        onSuccess={() => {
+          setShowMoodModal(false);
+          loadActivities();
+          fetchDailyStats();
+        }}
+      />
         </DialogContent>
       </Dialog>
 
